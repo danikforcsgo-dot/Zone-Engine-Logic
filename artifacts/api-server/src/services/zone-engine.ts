@@ -535,17 +535,21 @@ export class ZoneEngine {
     let lower = pocBucket;
 
     while (accumulated < targetVol && (upper < buckets - 1 || lower > 0)) {
-      const upVol = upper < buckets - 1 ? volumeByBucket[upper + 1] : 0;
-      const downVol = lower > 0 ? volumeByBucket[lower - 1] : 0;
+      const canGoUp = upper < buckets - 1;
+      const canGoDown = lower > 0;
+      const upVol = canGoUp ? volumeByBucket[upper + 1] : 0;
+      const downVol = canGoDown ? volumeByBucket[lower - 1] : 0;
 
-      if (upVol >= downVol) {
+      if (!canGoDown || (canGoUp && upVol >= downVol)) {
         upper++;
         accumulated += upVol;
         vahBucket = upper;
-      } else {
+      } else if (canGoDown) {
         lower--;
         accumulated += downVol;
         valBucket = lower;
+      } else {
+        break;
       }
     }
 
@@ -694,9 +698,32 @@ export class ZoneEngine {
     return filtered;
   }
 
-  static generateDemoCandles(symbol: string = "EURUSD", count: number = 150): Candle[] {
+  private static readonly SYMBOL_BASE_PRICES: Record<string, number> = {
+    EURUSD: 1.0867,
+    GBPUSD: 1.2733,
+    USDJPY: 149.267,
+    USDCAD: 1.3627,
+    USDCHF: 0.8987,
+    AUDUSD: 0.6455,
+    NZDUSD: 0.6045,
+    EURGBP: 0.8535,
+    AUDJPY: 96.35,
+    GBPJPY: 190.10,
+    EURJPY: 162.20,
+    CADJPY: 109.55,
+    XAUUSD: 2348.0,
+    XAGUSD: 27.45,
+    BTCUSD: 67200.0,
+    ETHUSD: 3520.0,
+  };
+
+  static generateDemoCandles(symbol: string = "EURUSD", count: number = 150, overrideBasePrice?: number): Candle[] {
     const candles: Candle[] = [];
-    const basePrice = symbol.includes("BTC") ? 65000 : symbol.includes("XAU") ? 2350 : 1.0850;
+    const basePrice =
+      overrideBasePrice ??
+      this.SYMBOL_BASE_PRICES[symbol.toUpperCase()] ??
+      (symbol.includes("JPY") ? 140.0 : symbol.includes("BTC") ? 67000 : symbol.includes("XAU") ? 2348 : 1.0850);
+
     const volatility = basePrice * 0.002;
 
     let price = basePrice;

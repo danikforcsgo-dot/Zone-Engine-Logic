@@ -58,6 +58,33 @@ router.get("/zones/sessions", (_req, res) => {
   res.json({ sessions, currentSession });
 });
 
+router.get("/zones/analyze", (req, res) => {
+  try {
+    const symbol = typeof req.query["symbol"] === "string" ? req.query["symbol"].toUpperCase() : "EURUSD";
+    const timeframe = (typeof req.query["timeframe"] === "string" ? req.query["timeframe"] : "H4") as Timeframe;
+    const count = Math.min(500, Math.max(100, parseInt(String(req.query["count"] ?? "150"), 10)));
+
+    const candles = ZoneEngine.generateDemoCandles(symbol, count);
+    const startTime = Date.now();
+    const result = ZoneEngine.calculateZones(symbol, candles, timeframe);
+    const analysisTime = Date.now() - startTime;
+
+    res.json({
+      symbol,
+      timeframe,
+      zones: result.zones,
+      marketStructure: result.marketStructure,
+      volumeProfile: result.volumeProfile,
+      currentSession: result.currentSession,
+      killZones: result.killZones,
+      analysisTime,
+      candleCount: candles.length,
+    });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message ?? "Analysis failed" });
+  }
+});
+
 router.get("/zones/demo", (_req, res) => {
   try {
     const symbol = "EURUSD";
