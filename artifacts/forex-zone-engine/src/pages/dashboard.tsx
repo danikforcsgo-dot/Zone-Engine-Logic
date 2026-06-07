@@ -1,120 +1,155 @@
-import { useGetDemoAnalysis, getGetDemoAnalysisQueryKey, useGetSessions, getGetSessionsQueryKey } from "@workspace/api-client-react";
-import { Loader2, AlertCircle, RefreshCw } from "lucide-react";
-import { ZoneCard } from "@/components/zones/zone-card";
-import { MarketStructurePanel } from "@/components/zones/market-structure-panel";
-import { VolumeProfilePanel } from "@/components/zones/volume-profile-panel";
-import { SessionWidget } from "@/components/zones/session-widget";
-import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Link } from "wouter";
+import { Target, Zap, BookOpen, TrendingUp } from "lucide-react";
+import { useGetPairs, useGetZones, useGetSignals, useGetSessions } from "@workspace/api-client-react";
+
+function StatCard({ label, value, sub, icon: Icon, valueClass = "" }: {
+  label: string; value: string | number; sub?: string;
+  icon: React.ElementType; valueClass?: string;
+}) {
+  return (
+    <div className="bg-[#111827] border border-white/5 rounded-lg p-5 flex items-start justify-between">
+      <div>
+        <p className="text-xs text-gray-500 mb-1">{label}</p>
+        <p className={`text-3xl font-bold ${valueClass || "text-white"}`}>{value}</p>
+        {sub && <p className="text-xs text-gray-500 mt-1">{sub}</p>}
+      </div>
+      <div className="p-2 rounded-lg bg-white/5">
+        <Icon size={20} className="text-gray-400" />
+      </div>
+    </div>
+  );
+}
+
+const sessionDotColor: Record<string, string> = {
+  London: "bg-blue-400",
+  "New York": "bg-orange-400",
+  Tokyo: "bg-red-400",
+  Sydney: "bg-emerald-400",
+};
 
 export default function Dashboard() {
-  const { data: analysis, isLoading: isLoadingAnalysis, isError: isErrorAnalysis, refetch: refetchAnalysis } = useGetDemoAnalysis({
-    query: { queryKey: getGetDemoAnalysisQueryKey() }
-  });
+  const { data: pairs = [] } = useGetPairs();
+  const { data: zones = [] } = useGetZones();
+  const { data: signals = [] } = useGetSignals();
+  const { data: sessionsData } = useGetSessions();
 
-  const { data: sessionsData, isLoading: isLoadingSessions } = useGetSessions({
-    query: { queryKey: getGetSessionsQueryKey() }
-  });
+  const activeZones = zones.length;
+  const highProbZones = zones.filter(z => z.probability >= 80).length;
+  const activeSignals = signals.filter(s => s.status === "Active").length;
+  const topPairs = pairs.slice(0, 5);
+  const recentSignals = signals.slice(0, 6);
 
-  if (isLoadingAnalysis || isLoadingSessions) {
-    return (
-      <div className="h-full flex items-center justify-center flex-col gap-4 text-muted-foreground">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="font-mono text-sm uppercase tracking-wider animate-pulse">Initializing Zone Engine...</p>
-      </div>
-    );
-  }
-
-  if (isErrorAnalysis || !analysis) {
-    return (
-      <div className="h-full flex items-center justify-center p-6">
-        <Card className="max-w-md w-full border-destructive/50 bg-destructive/5">
-          <CardHeader>
-            <CardTitle className="text-destructive flex items-center gap-2">
-              <AlertCircle className="h-5 w-5" />
-              System Failure
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Unable to retrieve demo analysis data from the engine.
-            </p>
-            <Button variant="outline" className="w-full font-mono" onClick={() => refetchAnalysis()}>
-              <RefreshCw className="mr-2 h-4 w-4" /> REBOOT_SYSTEM
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
-  // Sort zones by confluence descending
-  const sortedZones = [...analysis.zones].sort((a, b) => b.confluenceScore - a.confluenceScore);
+  const sessions = sessionsData?.sessions ?? [
+    { name: "London", utcRange: "8:00 - 10:00 UTC", isActive: false, pairs: ["EURUSD", "GBPUSD", "EURGBP"] },
+    { name: "New York", utcRange: "13:00 - 15:00 UTC", isActive: false, pairs: ["EURUSD", "GBPUSD", "USDCAD"] },
+    { name: "Tokyo", utcRange: "0:00 - 2:00 UTC", isActive: false, pairs: ["USDJPY", "AUDUSD", "NZDUSD"] },
+    { name: "Sydney", utcRange: "21:00 - 23:00 UTC", isActive: false, pairs: ["AUDUSD", "NZDUSD", "AUDJPY"] },
+  ];
 
   return (
-    <div className="max-w-[1600px] mx-auto space-y-6">
-      <div className="flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
-        <div className="space-y-1">
-          <h2 className="text-2xl font-bold tracking-tight">{analysis.symbol}</h2>
-          <div className="flex items-center gap-3 text-sm font-mono">
-            <span className="px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
-              {analysis.timeframe}
-            </span>
-            <span className="text-muted-foreground">
-              {analysis.candleCount} CANDLES
-            </span>
-          </div>
-        </div>
-        
-        {sessionsData && <SessionWidget sessions={sessionsData.sessions} killZones={sessionsData.killZones} />}
+    <div>
+      <h1 className="text-xl font-semibold text-white mb-6">Dashboard</h1>
+
+      <div className="grid grid-cols-4 gap-4 mb-6">
+        <StatCard label="Active Pairs" value={pairs.length} icon={TrendingUp} />
+        <StatCard label="Active Zones" value={activeZones} sub={`${highProbZones} high probability`} icon={Target} />
+        <StatCard label="Active Signals" value={activeSignals} icon={Zap} />
+        <StatCard label="Win Rate" value="63%" sub="8 trades" icon={BookOpen} valueClass="text-emerald-400" />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: Zones */}
-        <div className="lg:col-span-8 space-y-4">
-          <div className="flex items-center justify-between border-b border-border pb-2">
-            <h3 className="text-lg font-medium">Identified Zones</h3>
-            <span className="text-xs font-mono text-muted-foreground">{sortedZones.length} ACTIVE</span>
+      <div className="grid grid-cols-3 gap-4 mb-4">
+        <div className="col-span-2 bg-[#111827] border border-white/5 rounded-lg p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm font-medium text-white">Top Pairs</h2>
+            <Link href="/pairs">
+              <span className="text-xs text-gray-500 hover:text-white cursor-pointer">View all</span>
+            </Link>
           </div>
-          
-          <div className="grid gap-3">
-            {sortedZones.map((zone) => (
-              <ZoneCard key={zone.id} zone={zone} />
-            ))}
-            {sortedZones.length === 0 && (
-              <div className="p-8 border border-dashed rounded-lg text-center text-muted-foreground font-mono text-sm">
-                NO ZONES DETECTED
+          <div>
+            {topPairs.map((pair, i) => (
+              <div key={pair.id} className={`flex items-center py-2.5 ${i < topPairs.length - 1 ? "border-b border-white/5" : ""}`}>
+                <div className="flex-1">
+                  <p className="text-sm font-medium text-white">{pair.symbol}</p>
+                  <p className="text-xs text-gray-500">{pair.name}</p>
+                </div>
+                <div className="text-right mr-6">
+                  <p className="text-sm font-mono font-semibold text-white">
+                    {pair.price.toFixed(pair.symbol.includes("JPY") ? 3 : 5)}
+                  </p>
+                  <p className={`text-xs font-mono ${pair.change >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                    {pair.change >= 0 ? "↗+" : "↘"}{Math.abs(pair.change).toFixed(2)}%
+                  </p>
+                </div>
+                <div className={`text-xs mr-6 w-20 ${
+                  pair.trend === "Bullish" ? "text-emerald-400" : pair.trend === "Bearish" ? "text-red-400" : "text-gray-400"
+                }`}>
+                  {pair.trend === "Bullish" ? "↗" : pair.trend === "Bearish" ? "↘" : "→"} {pair.trend}
+                </div>
+                <div className="text-xs text-gray-500 w-24 text-right">
+                  <span className="text-white font-mono">{pair.zoneCount}</span> zones
+                  <br /><span className="text-white font-mono">{pair.signalCount}</span> signals
+                </div>
               </div>
-            )}
+            ))}
           </div>
         </div>
 
-        {/* Right Column: Context Panels */}
-        <div className="lg:col-span-4 space-y-6">
-          <MarketStructurePanel structure={analysis.marketStructure} />
-          <VolumeProfilePanel profile={analysis.volumeProfile} />
-          
-          <Card className="bg-card/50">
-            <CardHeader className="py-3 px-4 border-b border-border/50">
-              <CardTitle className="text-xs font-mono uppercase text-muted-foreground">Engine Stats</CardTitle>
-            </CardHeader>
-            <CardContent className="p-4">
-              <div className="space-y-2 text-sm font-mono">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Processing Time</span>
-                  <span>{analysis.analysisTime}ms</span>
+        <div className="bg-[#111827] border border-white/5 rounded-lg p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <span className="text-gray-400 text-sm">⏰</span>
+            <h2 className="text-sm font-medium text-white">Sessions</h2>
+          </div>
+          <div className="space-y-2">
+            {sessions.map(session => (
+              <div key={session.name} className={`rounded-lg p-3 ${session.isActive ? "bg-[#1a2235] border border-white/10" : ""}`}>
+                <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2 h-2 rounded-full ${sessionDotColor[session.name] ?? "bg-gray-400"}`} />
+                    <span className="text-sm font-medium text-white">{session.name}</span>
+                  </div>
+                  {session.isActive && (
+                    <span className="text-xs bg-white/10 text-white px-2 py-0.5 rounded">Active</span>
+                  )}
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">High Volume Nodes</span>
-                  <span>{analysis.volumeProfile.highVolumeNodes.length}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Liquidity Pools</span>
-                  <span>{analysis.zones.filter(z => z.type === 'liquidity').length}</span>
+                <p className="text-xs text-gray-500 mb-2">{session.utcRange}</p>
+                <div className="flex gap-1 flex-wrap">
+                  {(session.pairs ?? []).map(p => (
+                    <span key={p} className="text-xs bg-white/5 text-gray-400 px-1.5 py-0.5 rounded">{p}</span>
+                  ))}
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-[#111827] border border-white/5 rounded-lg p-5">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-sm font-medium text-white">Recent Signals</h2>
+          <Link href="/signals">
+            <span className="text-xs text-gray-500 hover:text-white cursor-pointer">View all</span>
+          </Link>
+        </div>
+        <div>
+          {recentSignals.map((signal, i) => (
+            <div key={signal.id} className={`flex items-center py-2.5 ${i < recentSignals.length - 1 ? "border-b border-white/5" : ""}`}>
+              <span className={`text-xs font-bold px-2 py-0.5 rounded mr-3 ${
+                signal.direction === "BUY" ? "bg-emerald-500/20 text-emerald-400" : "bg-red-500/20 text-red-400"
+              }`}>{signal.direction}</span>
+              <div className="flex-1">
+                <span className="text-sm font-medium text-white">{signal.symbol}</span>
+                <span className="text-xs text-gray-500 ml-2">
+                  Entry: {signal.entry.toFixed(signal.symbol.includes("JPY") ? 3 : 5)}
+                </span>
+              </div>
+              <div className="text-xs text-gray-500 mr-6">
+                RR: <span className="text-white font-mono">{signal.rr.toFixed(1)}</span>
+              </div>
+              <span className={`text-xs font-semibold ${
+                signal.confidence >= 90 ? "text-emerald-400" : "text-yellow-400"
+              }`}>● {signal.confidence}%</span>
+            </div>
+          ))}
         </div>
       </div>
     </div>

@@ -4,8 +4,12 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/dashboard";
-import Analyze from "@/pages/analyze";
-import Sessions from "@/pages/sessions";
+import Pairs from "@/pages/pairs";
+import Zones from "@/pages/zones";
+import Signals from "@/pages/signals";
+import Journal from "@/pages/journal";
+import Alerts from "@/pages/alerts";
+import Settings from "@/pages/settings";
 import { AppLayout } from "@/components/layout/app-layout";
 
 const queryClient = new QueryClient({
@@ -13,6 +17,7 @@ const queryClient = new QueryClient({
     queries: {
       refetchOnWindowFocus: false,
       retry: 1,
+      staleTime: 30000,
     },
   },
 });
@@ -22,8 +27,12 @@ function Router() {
     <AppLayout>
       <Switch>
         <Route path="/" component={Dashboard} />
-        <Route path="/analyze" component={Analyze} />
-        <Route path="/sessions" component={Sessions} />
+        <Route path="/pairs" component={Pairs} />
+        <Route path="/zones" component={Zones} />
+        <Route path="/signals" component={Signals} />
+        <Route path="/journal" component={Journal} />
+        <Route path="/alerts" component={Alerts} />
+        <Route path="/settings" component={Settings} />
         <Route component={NotFound} />
       </Switch>
     </AppLayout>

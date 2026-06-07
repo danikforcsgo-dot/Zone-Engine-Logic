@@ -3,22 +3,29 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: Forex Zone Engine API — ICT/SMC zone analysis
+  description: Forex Zone Trader API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: pairs
+    description: Currency pair operations
   - name: zones
-    description: Zone analysis operations
+    description: Zone operations
+  - name: signals
+    description: Signal operations
+  - name: journal
+    description: Trade journal operations
+  - name: alerts
+    description: Alert operations
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -27,38 +34,41 @@ paths:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
 
-  /zones/calculate:
-    post:
-      operationId: calculateZones
-      tags: [zones]
-      summary: Calculate ICT/SMC zones
-      description: Calculates Supply/Demand zones, Order Blocks, FVGs, BOS/CHOCH, Liquidity zones with confluence scoring
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ZoneCalculationInput"
+  /pairs:
+    get:
+      operationId: getPairs
+      tags: [pairs]
+      summary: Get all currency pairs
       responses:
         "200":
-          description: Calculated zones with confluence scoring
+          description: List of currency pairs
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ZoneCalculationResult"
-        "400":
-          description: Invalid input
+                type: array
+                items:
+                  $ref: "#/components/schemas/Pair"
+
+  /zones:
+    get:
+      operationId: getZones
+      tags: [zones]
+      summary: Get all zones
+      responses:
+        "200":
+          description: List of zones
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                type: array
+                items:
+                  $ref: "#/components/schemas/ZoneItem"
 
   /zones/sessions:
     get:
       operationId: getSessions
       tags: [zones]
       summary: Get current trading sessions
-      description: Returns currently active trading sessions and kill zones
       responses:
         "200":
           description: Session information
@@ -67,19 +77,160 @@ paths:
               schema:
                 $ref: "#/components/schemas/SessionsResult"
 
-  /zones/demo:
+  /signals:
     get:
-      operationId: getDemoAnalysis
-      tags: [zones]
-      summary: Get demo zone analysis
-      description: Returns a demo zone analysis with generated candle data for EUR/USD H4
+      operationId: getSignals
+      tags: [signals]
+      summary: Get all trading signals
       responses:
         "200":
-          description: Demo analysis result
+          description: List of signals
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ZoneCalculationResult"
+                type: array
+                items:
+                  $ref: "#/components/schemas/Signal"
+
+  /signals/{id}/cancel:
+    patch:
+      operationId: cancelSignal
+      tags: [signals]
+      summary: Cancel a signal
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Signal cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Signal"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /journal:
+    get:
+      operationId: getJournal
+      tags: [journal]
+      summary: Get journal entries
+      responses:
+        "200":
+          description: Journal data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JournalData"
+    post:
+      operationId: createJournalEntry
+      tags: [journal]
+      summary: Create a journal entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateJournalEntryBody"
+      responses:
+        "201":
+          description: Created entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JournalEntry"
+
+  /journal/{id}:
+    delete:
+      operationId: deleteJournalEntry
+      tags: [journal]
+      summary: Delete a journal entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+
+  /alerts:
+    get:
+      operationId: getAlerts
+      tags: [alerts]
+      summary: Get all alerts
+      responses:
+        "200":
+          description: List of alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Alert"
+    post:
+      operationId: createAlert
+      tags: [alerts]
+      summary: Create an alert
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAlertBody"
+      responses:
+        "201":
+          description: Created alert
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Alert"
+
+  /alerts/{id}:
+    patch:
+      operationId: updateAlert
+      tags: [alerts]
+      summary: Update an alert (toggle active)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAlertBody"
+      responses:
+        "200":
+          description: Updated alert
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Alert"
+    delete:
+      operationId: deleteAlert
+      tags: [alerts]
+      summary: Delete an alert
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
 
 components:
   schemas:
@@ -99,61 +250,56 @@ components:
       required:
         - error
 
-    CandleInput:
-      type: object
-      properties:
-        timestamp:
-          type: number
-          description: Unix timestamp in milliseconds
-        open:
-          type: number
-        high:
-          type: number
-        low:
-          type: number
-        close:
-          type: number
-        volume:
-          type: ["number", "null"]
-      required:
-        - timestamp
-        - open
-        - high
-        - low
-        - close
-
-    ZoneCalculationInput:
-      type: object
-      properties:
-        symbol:
-          type: string
-          description: Trading symbol (e.g. EURUSD, BTCUSD)
-        timeframe:
-          type: string
-          enum: ["M1", "M5", "M15", "H1", "H4", "D1"]
-          description: Chart timeframe
-        candles:
-          type: array
-          items:
-            $ref: "#/components/schemas/CandleInput"
-          description: Array of OHLCV candles (minimum 100)
-      required:
-        - symbol
-        - timeframe
-        - candles
-
-    Zone:
+    Pair:
       type: object
       properties:
         id:
           type: string
+        symbol:
+          type: string
+        name:
+          type: string
+        price:
+          type: number
+        change:
+          type: number
+        trend:
+          type: string
+          enum: ["Bullish", "Bearish", "Neutral"]
+        zoneCount:
+          type: number
+        signalCount:
+          type: number
+        category:
+          type: string
+          enum: ["Major", "Minor"]
+        favorite:
+          type: boolean
+      required:
+        - id
+        - symbol
+        - name
+        - price
+        - change
+        - trend
+        - zoneCount
+        - signalCount
+        - category
+        - favorite
+
+    ZoneItem:
+      type: object
+      properties:
+        id:
+          type: string
+        symbol:
+          type: string
         type:
           type: string
-          enum: ["supply", "demand", "orderblock", "fvg", "breaker", "liquidity", "bos", "choch"]
-        side:
+          enum: ["Supply", "Demand"]
+        timeframe:
           type: string
-          enum: ["bullish", "bearish"]
-        priceLevel:
+        probability:
           type: number
         priceHigh:
           type: number
@@ -161,165 +307,283 @@ components:
           type: number
         strength:
           type: number
-          description: Zone strength 0-100
-        probability:
+        tests:
           type: number
-          description: Reaction probability 0-100
-        startTime:
+        ageDays:
           type: number
-        endTime:
-          type: ["number", "null"]
-        mitigated:
-          type: boolean
-        mitigationPrice:
-          type: ["number", "null"]
-        confluenceScore:
+        poc:
           type: number
-        reasons:
-          type: array
-          items:
-            type: string
-        session:
-          type: ["string", "null"]
-        bosLevel:
-          type: ["number", "null"]
-        chochLevel:
-          type: ["number", "null"]
+        htfConfluence:
+          type: number
       required:
         - id
+        - symbol
         - type
-        - side
-        - priceLevel
+        - timeframe
+        - probability
         - priceHigh
         - priceLow
         - strength
-        - probability
-        - startTime
-        - mitigated
-        - confluenceScore
-        - reasons
+        - tests
+        - ageDays
+        - poc
+        - htfConfluence
+
+    Signal:
+      type: object
+      properties:
+        id:
+          type: string
+        symbol:
+          type: string
+        direction:
+          type: string
+          enum: ["BUY", "SELL"]
+        status:
+          type: string
+          enum: ["Active", "Triggered", "Hit TP", "Hit SL", "Cancelled"]
+        session:
+          type: string
+        entry:
+          type: number
+        stopLoss:
+          type: number
+        takeProfit1:
+          type: number
+        confidence:
+          type: number
+        rr:
+          type: number
+        description:
+          type: string
+      required:
+        - id
+        - symbol
+        - direction
+        - status
+        - session
+        - entry
+        - stopLoss
+        - takeProfit1
+        - confidence
+        - rr
+        - description
+
+    JournalStats:
+      type: object
+      properties:
+        winRate:
+          type: number
+        trades:
+          type: number
+        wins:
+          type: number
+        losses:
+          type: number
+        totalPips:
+          type: number
+        avgRR:
+          type: number
+      required:
+        - winRate
+        - trades
+        - wins
+        - losses
+        - totalPips
+        - avgRR
+
+    SessionPerformance:
+      type: object
+      properties:
+        session:
+          type: string
+        winRate:
+          type: number
+        wins:
+          type: number
+        losses:
+          type: number
+      required:
+        - session
+        - winRate
+        - wins
+        - losses
+
+    JournalEntry:
+      type: object
+      properties:
+        id:
+          type: string
+        symbol:
+          type: string
+        direction:
+          type: string
+          enum: ["Buy", "Sell"]
+        session:
+          type: string
+        outcome:
+          type: string
+          enum: ["WIN", "LOSS"]
+        entry:
+          type: number
+        exit:
+          type: number
+        rrActual:
+          type: number
+        rrPlanned:
+          type: number
+        pips:
+          type: number
+        notes:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - symbol
+        - direction
+        - session
+        - outcome
+        - entry
+        - exit
+        - rrActual
+        - rrPlanned
+        - pips
+        - notes
+        - tags
+        - createdAt
+
+    JournalData:
+      type: object
+      properties:
+        stats:
+          $ref: "#/components/schemas/JournalStats"
+        sessionPerformance:
+          type: array
+          items:
+            $ref: "#/components/schemas/SessionPerformance"
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/JournalEntry"
+      required:
+        - stats
+        - sessionPerformance
+        - entries
+
+    CreateJournalEntryBody:
+      type: object
+      properties:
+        symbol:
+          type: string
+        direction:
+          type: string
+          enum: ["Buy", "Sell"]
+        session:
+          type: string
+        outcome:
+          type: string
+          enum: ["WIN", "LOSS"]
+        entry:
+          type: number
+        exit:
+          type: number
+        rrActual:
+          type: number
+        rrPlanned:
+          type: number
+        pips:
+          type: number
+        notes:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+      required:
+        - symbol
+        - direction
+        - session
+        - outcome
+        - entry
+        - exit
+        - rrActual
+        - rrPlanned
+        - pips
+        - notes
+
+    Alert:
+      type: object
+      properties:
+        id:
+          type: string
+        symbol:
+          type: string
+        type:
+          type: string
+          enum: ["zone entry", "price reach", "bias change", "signal trigger"]
+        price:
+          type: number
+        description:
+          type: string
+        active:
+          type: boolean
+      required:
+        - id
+        - symbol
+        - type
+        - price
+        - description
+        - active
+
+    CreateAlertBody:
+      type: object
+      properties:
+        symbol:
+          type: string
+        type:
+          type: string
+          enum: ["zone entry", "price reach", "bias change", "signal trigger"]
+        price:
+          type: number
+        description:
+          type: string
+      required:
+        - symbol
+        - type
+        - price
+        - description
+
+    UpdateAlertBody:
+      type: object
+      properties:
+        active:
+          type: boolean
+      required:
+        - active
 
     SessionInfo:
       type: object
       properties:
         name:
           type: string
-          enum: ["Asian", "London", "NewYork", "KillZone"]
-        start:
-          type: number
-        end:
-          type: number
-        isActive:
-          type: boolean
-        description:
-          type: string
-      required:
-        - name
-        - start
-        - end
-        - isActive
-        - description
-
-    KillZoneInfo:
-      type: object
-      properties:
-        name:
-          type: string
-        active:
-          type: boolean
         utcRange:
           type: string
+        isActive:
+          type: boolean
+        pairs:
+          type: array
+          items:
+            type: string
       required:
         - name
-        - active
         - utcRange
-
-    VolumeProfile:
-      type: object
-      properties:
-        poc:
-          type: number
-          description: Point of Control
-        vah:
-          type: number
-          description: Value Area High
-        val:
-          type: number
-          description: Value Area Low
-        highVolumeNodes:
-          type: array
-          items:
-            type: number
-      required:
-        - poc
-        - vah
-        - val
-        - highVolumeNodes
-
-    MarketStructureInfo:
-      type: object
-      properties:
-        trend:
-          type: string
-          enum: ["bullish", "bearish", "ranging"]
-        bosLevels:
-          type: array
-          items:
-            type: number
-        chochLevels:
-          type: array
-          items:
-            type: number
-        swingHighs:
-          type: array
-          items:
-            type: number
-        swingLows:
-          type: array
-          items:
-            type: number
-      required:
-        - trend
-        - bosLevels
-        - chochLevels
-        - swingHighs
-        - swingLows
-
-    ZoneCalculationResult:
-      type: object
-      properties:
-        symbol:
-          type: string
-        timeframe:
-          type: string
-        zones:
-          type: array
-          items:
-            $ref: "#/components/schemas/Zone"
-        marketStructure:
-          $ref: "#/components/schemas/MarketStructureInfo"
-        volumeProfile:
-          $ref: "#/components/schemas/VolumeProfile"
-        currentSession:
-          $ref: "#/components/schemas/SessionInfo"
-        killZones:
-          type: array
-          items:
-            $ref: "#/components/schemas/KillZoneInfo"
-        analysisTime:
-          type: number
-        candleCount:
-          type: number
-      required:
-        - symbol
-        - timeframe
-        - zones
-        - marketStructure
-        - volumeProfile
-        - currentSession
-        - killZones
-        - analysisTime
-        - candleCount
+        - isActive
+        - pairs
 
     SessionsResult:
       type: object
@@ -328,13 +592,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SessionInfo"
-        killZones:
-          type: array
-          items:
-            $ref: "#/components/schemas/KillZoneInfo"
-        currentUtcHour:
-          type: number
+        currentSession:
+          type: string
       required:
         - sessions
-        - killZones
-        - currentUtcHour
+        - currentSession

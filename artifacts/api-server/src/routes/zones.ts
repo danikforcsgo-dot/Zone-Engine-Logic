@@ -43,17 +43,19 @@ router.post("/zones/calculate", (req, res) => {
 });
 
 router.get("/zones/sessions", (_req, res) => {
-  const currentSession = ZoneEngine.getCurrentSession();
-  const killZones = ZoneEngine.getKillZones();
-  const currentUtcHour = new Date().getUTCHours();
+  const h = new Date().getUTCHours();
 
   const sessions = [
-    { name: "Asian" as const, start: 0, end: 8, description: "Tokyo / Sydney session (00:00–08:00 UTC)", isActive: currentUtcHour >= 0 && currentUtcHour < 8 },
-    { name: "London" as const, start: 7, end: 16, description: "London / Frankfurt session (07:00–16:00 UTC)", isActive: currentUtcHour >= 7 && currentUtcHour < 16 },
-    { name: "NewYork" as const, start: 12, end: 21, description: "New York session (12:00–21:00 UTC)", isActive: currentUtcHour >= 12 && currentUtcHour < 21 },
+    { name: "London", utcRange: "8:00 - 10:00 UTC", isActive: h >= 8 && h < 10, pairs: ["EURUSD", "GBPUSD", "EURGBP"] },
+    { name: "New York", utcRange: "13:00 - 15:00 UTC", isActive: h >= 13 && h < 15, pairs: ["EURUSD", "GBPUSD", "USDCAD"] },
+    { name: "Tokyo", utcRange: "0:00 - 2:00 UTC", isActive: h >= 0 && h < 2, pairs: ["USDJPY", "AUDUSD", "NZDUSD"] },
+    { name: "Sydney", utcRange: "21:00 - 23:00 UTC", isActive: h >= 21 && h < 23, pairs: ["AUDUSD", "NZDUSD", "AUDJPY"] },
   ];
 
-  res.json({ sessions, killZones, currentUtcHour });
+  const active = sessions.find(s => s.isActive);
+  const currentSession = active?.name ?? "Off Hours";
+
+  res.json({ sessions, currentSession });
 });
 
 router.get("/zones/demo", (_req, res) => {
