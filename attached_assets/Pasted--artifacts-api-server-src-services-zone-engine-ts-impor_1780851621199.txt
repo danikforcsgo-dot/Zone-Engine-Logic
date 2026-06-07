@@ -1,0 +1,299 @@
+// artifacts/api-server/src/services/zone-engine.ts
+import { z } from "zod";
+
+export type Timeframe = "M1" | "M5" | "M15" | "H1" | "H4" | "D1";
+
+export type MarketStructure = "bullish" | "bearish" | "ranging";
+
+export interface Candle {
+  timestamp: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume?: number;
+}
+
+export interface Zone {
+  id: string;
+  type: "supply" | "demand" | "orderblock" | "fvg" | "breaker" | "liquidity";
+  side: "bullish" | "bearish";
+  priceLevel: number;
+  strength: number; // 0-100
+  probability: number; // 0-100
+  startTime: number;
+  endTime?: number;
+  mitigated: boolean;
+  mitigationPrice?: number;
+  confluenceScore: number;
+  reasons: string[];
+  session?: string;
+}
+
+export interface SessionInfo {
+  name: "Asian" | "London" | "NewYork" | "KillZone";
+  start: number; // UTC hours
+  end: number;
+  isActive: boolean;
+}
+
+// =======================
+// Основной сервис
+// =======================
+
+export class ZoneEngine {
+  private static readonly SESSIONS: Record<string, SessionInfo> = {
+    Asian: { name: "Asian", start: 0, end: 8, isActive: false },
+    London: { name: "London", start: 7, end: 16, isActive: false },
+    NewYork: { name: "NewYork", start: 12, end: 21, isActive: false },
+  };
+
+  /**
+   * Главная функция расчёта зон
+   */
+  static calculateZones(
+    symbol: string,
+    candles: Candle[],
+    timeframe: Timeframe = "H4"
+  ): Zone[] {
+    if (candles.length < 50) {
+      throw new Error("Недостаточно данных для анализа (минимум 50 свечей)");
+    }
+
+    const zones: Zone[] = [];
+    const now = Date.now();
+
+    // 1. Определение текущей сессии и Kill Zones
+    const currentSession = this.getCurrentSession();
+    const killZones = this.getKillZones();
+
+    // 2. Определение рыночной структуры
+    const marketStructure = this.detectMarketStructure(candles);
+
+    // 3. Поиск Fair Value Gaps (FVG)
+    const fvgs = this.detectFVGs(candles);
+    zones.push(...fvgs);
+
+    // 4. Поиск Order Blocks
+    const orderBlocks = this.detectOrderBlocks(candles, marketStructure);
+    zones.push(...orderBlocks);
+
+    // 5. Liquidity zones (Equal Highs/Lows)
+    const liquidityZones = this.detectLiquidityZones(candles);
+    zones.push(...liquidityZones);
+
+    // 6. Добавление confluence и probability
+    return zones.map((zone) =>
+      this.enrichZone(zone, candles, currentSession, killZones, marketStructure)
+    );
+  }
+
+  private static getCurrentSession(): SessionInfo {
+    const hour = new Date().getUTCHours();
+    for (const session of Object.values(this.SESSIONS)) {
+      if (hour >= session.start && hour <= session.end) {
+        return { ...session, isActive: true };
+      }
+    }
+    return { name: "Asian", start: 0, end: 8, isActive: false };
+  }
+
+  private static getKillZones(): string[] {
+    const hour = new Date().getUTCHours();
+    const killZones: string[] = [];
+
+    if (hour >= 7 && hour <= 10) killZones.push("London Open");
+    if (hour >= 12 && hour <= 15) killZones.push("NY Open");
+    if (hour >= 21 || hour <= 1) killZones.push("NY Close / Asian Open");
+
+    return killZones;
+  }
+
+  private static detectMarketStructure(candles: Candle[]): MarketStructure {
+    const last20 = candles.slice(-20);
+    const highs = last20.map((c) => c.high);
+    const lows = last20.map((c) => c.low);
+
+    const recentHigh = Math.max(...highs.slice(-5));
+    const recentLow = Math.min(...lows.slice(-5));
+
+    if (recentHigh > candles[candles.length - 1].high * 1.005) return "bullish";
+    if (recentLow < candles[candles.length - 1].low * 0.995) return "bearish";
+    return "ranging";
+  }
+
+  private static detectFVGs(candles: Candle[]): Zone[] {
+    const zones: Zone[] = [];
+
+    for (let i = 2; i < candles.length; i++) {
+      const prev = candles[i - 2];
+      const curr = candles[i - 1];
+      const next = candles[i];
+
+      // Bullish FVG
+      if (prev.high < next.low) {
+        zones.push({
+          id: `fvg-${Date.now()}-${i}`,
+          type: "fvg",
+          side: "bullish",
+          priceLevel: (prev.high + next.low) / 2,
+          strength: 65,
+          probability: 55,
+          startTime: curr.timestamp,
+          endTime: undefined,
+          mitigated: false,
+          confluenceScore: 0,
+          reasons: ["Fair Value Gap (Imbalance)"],
+        });
+      }
+
+      // Bearish FVG
+      if (prev.low > next.high) {
+        zones.push({
+          id: `fvg-${Date.now()}-${i}`,
+          type: "fvg",
+          side: "bearish",
+          priceLevel: (prev.low + next.high) / 2,
+          strength: 65,
+          probability: 55,
+          startTime: curr.timestamp,
+          endTime: undefined,
+          mitigated: false,
+          confluenceScore: 0,
+          reasons: ["Fair Value Gap (Imbalance)"],
+        });
+      }
+    }
+    return zones;
+  }
+
+  private static detectOrderBlocks(
+    candles: Candle[],
+    structure: MarketStructure
+  ): Zone[] {
+    const zones: Zone[] = [];
+    const lookback = Math.min(30, Math.floor(candles.length * 0.3));
+
+    // Простой поиск последних значимых swing high/low
+    for (let i = lookback; i < candles.length - 5; i++) {
+      const isDemand = candles[i].low === Math.min(...candles.slice(i - 5, i + 6).map((c) => c.low));
+      const isSupply = candles[i].high === Math.max(...candles.slice(i - 5, i + 6).map((c) => c.high));
+
+      if (isDemand) {
+        zones.push({
+          id: `ob-${Date.now()}-d${i}`,
+          type: "orderblock",
+          side: "bullish",
+          priceLevel: candles[i].low,
+          strength: 75,
+          probability: 60,
+          startTime: candles[i].timestamp,
+          mitigated: false,
+          confluenceScore: 0,
+          reasons: ["Order Block (Demand)"],
+        });
+      }
+
+      if (isSupply) {
+        zones.push({
+          id: `ob-${Date.now()}-s${i}`,
+          type: "orderblock",
+          side: "bearish",
+          priceLevel: candles[i].high,
+          strength: 75,
+          probability: 60,
+          startTime: candles[i].timestamp,
+          mitigated: false,
+          confluenceScore: 0,
+          reasons: ["Order Block (Supply)"],
+        });
+      }
+    }
+    return zones.slice(-8); // последние 8 зон
+  }
+
+  private static detectLiquidityZones(candles: Candle[]): Zone[] {
+    const zones: Zone[] = [];
+    // Простая логика equal highs/lows
+    const recent = candles.slice(-40);
+
+    const maxHigh = Math.max(...recent.map((c) => c.high));
+    const minLow = Math.min(...recent.map((c) => c.low));
+
+    zones.push({
+      id: `liq-high-${Date.now()}`,
+      type: "liquidity",
+      side: "bearish",
+      priceLevel: maxHigh,
+      strength: 50,
+      probability: 45,
+      startTime: Date.now() - 86400000 * 2,
+      mitigated: false,
+      confluenceScore: 0,
+      reasons: ["Equal Highs / Liquidity Pool"],
+    });
+
+    zones.push({
+      id: `liq-low-${Date.now()}`,
+      type: "liquidity",
+      side: "bullish",
+      priceLevel: minLow,
+      strength: 50,
+      probability: 45,
+      startTime: Date.now() - 86400000 * 2,
+      mitigated: false,
+      confluenceScore: 0,
+      reasons: ["Equal Lows / Liquidity Pool"],
+    });
+
+    return zones;
+  }
+
+  private static enrichZone(
+    zone: Zone,
+    candles: Candle[],
+    session: SessionInfo,
+    killZones: string[],
+    structure: MarketStructure
+  ): Zone {
+    let confluence = 0;
+    const reasons = [...zone.reasons];
+
+    // Session confluence
+    if (killZones.length > 0) {
+      confluence += 25;
+      reasons.push(`Kill Zone: ${killZones.join(", ")}`);
+    }
+
+    // Market structure confluence
+    if (
+      (structure === "bullish" && zone.side === "bullish") ||
+      (structure === "bearish" && zone.side === "bearish")
+    ) {
+      confluence += 20;
+      reasons.push("HTF Market Structure Alignment");
+    }
+
+    // Proximity to round levels
+    if (zone.priceLevel % 100 < 5 || zone.priceLevel % 100 > 95) {
+      confluence += 10;
+      reasons.push("Psychological Round Level");
+    }
+
+    const finalProbability = Math.min(95, zone.probability + confluence);
+    const strength = Math.min(95, zone.strength + confluence / 2);
+
+    return {
+      ...zone,
+      confluenceScore: Math.round(confluence),
+      probability: Math.round(finalProbability),
+      strength: Math.round(strength),
+      reasons,
+      session: session.name,
+    };
+  }
+}
+
+// Экспорт для удобства
+export const zoneEngine = ZoneEngine;
+export default ZoneEngine;

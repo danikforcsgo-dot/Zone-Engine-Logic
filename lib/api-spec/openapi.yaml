@@ -3,13 +3,15 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Forex Zone Engine API — ICT/SMC zone analysis
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: zones
+    description: Zone analysis operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,61 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /zones/calculate:
+    post:
+      operationId: calculateZones
+      tags: [zones]
+      summary: Calculate ICT/SMC zones
+      description: Calculates Supply/Demand zones, Order Blocks, FVGs, BOS/CHOCH, Liquidity zones with confluence scoring
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ZoneCalculationInput"
+      responses:
+        "200":
+          description: Calculated zones with confluence scoring
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ZoneCalculationResult"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /zones/sessions:
+    get:
+      operationId: getSessions
+      tags: [zones]
+      summary: Get current trading sessions
+      description: Returns currently active trading sessions and kill zones
+      responses:
+        "200":
+          description: Session information
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionsResult"
+
+  /zones/demo:
+    get:
+      operationId: getDemoAnalysis
+      tags: [zones]
+      summary: Get demo zone analysis
+      description: Returns a demo zone analysis with generated candle data for EUR/USD H4
+      responses:
+        "200":
+          description: Demo analysis result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ZoneCalculationResult"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +91,250 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    CandleInput:
+      type: object
+      properties:
+        timestamp:
+          type: number
+          description: Unix timestamp in milliseconds
+        open:
+          type: number
+        high:
+          type: number
+        low:
+          type: number
+        close:
+          type: number
+        volume:
+          type: ["number", "null"]
+      required:
+        - timestamp
+        - open
+        - high
+        - low
+        - close
+
+    ZoneCalculationInput:
+      type: object
+      properties:
+        symbol:
+          type: string
+          description: Trading symbol (e.g. EURUSD, BTCUSD)
+        timeframe:
+          type: string
+          enum: ["M1", "M5", "M15", "H1", "H4", "D1"]
+          description: Chart timeframe
+        candles:
+          type: array
+          items:
+            $ref: "#/components/schemas/CandleInput"
+          description: Array of OHLCV candles (minimum 100)
+      required:
+        - symbol
+        - timeframe
+        - candles
+
+    Zone:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: ["supply", "demand", "orderblock", "fvg", "breaker", "liquidity", "bos", "choch"]
+        side:
+          type: string
+          enum: ["bullish", "bearish"]
+        priceLevel:
+          type: number
+        priceHigh:
+          type: number
+        priceLow:
+          type: number
+        strength:
+          type: number
+          description: Zone strength 0-100
+        probability:
+          type: number
+          description: Reaction probability 0-100
+        startTime:
+          type: number
+        endTime:
+          type: ["number", "null"]
+        mitigated:
+          type: boolean
+        mitigationPrice:
+          type: ["number", "null"]
+        confluenceScore:
+          type: number
+        reasons:
+          type: array
+          items:
+            type: string
+        session:
+          type: ["string", "null"]
+        bosLevel:
+          type: ["number", "null"]
+        chochLevel:
+          type: ["number", "null"]
+      required:
+        - id
+        - type
+        - side
+        - priceLevel
+        - priceHigh
+        - priceLow
+        - strength
+        - probability
+        - startTime
+        - mitigated
+        - confluenceScore
+        - reasons
+
+    SessionInfo:
+      type: object
+      properties:
+        name:
+          type: string
+          enum: ["Asian", "London", "NewYork", "KillZone"]
+        start:
+          type: number
+        end:
+          type: number
+        isActive:
+          type: boolean
+        description:
+          type: string
+      required:
+        - name
+        - start
+        - end
+        - isActive
+        - description
+
+    KillZoneInfo:
+      type: object
+      properties:
+        name:
+          type: string
+        active:
+          type: boolean
+        utcRange:
+          type: string
+      required:
+        - name
+        - active
+        - utcRange
+
+    VolumeProfile:
+      type: object
+      properties:
+        poc:
+          type: number
+          description: Point of Control
+        vah:
+          type: number
+          description: Value Area High
+        val:
+          type: number
+          description: Value Area Low
+        highVolumeNodes:
+          type: array
+          items:
+            type: number
+      required:
+        - poc
+        - vah
+        - val
+        - highVolumeNodes
+
+    MarketStructureInfo:
+      type: object
+      properties:
+        trend:
+          type: string
+          enum: ["bullish", "bearish", "ranging"]
+        bosLevels:
+          type: array
+          items:
+            type: number
+        chochLevels:
+          type: array
+          items:
+            type: number
+        swingHighs:
+          type: array
+          items:
+            type: number
+        swingLows:
+          type: array
+          items:
+            type: number
+      required:
+        - trend
+        - bosLevels
+        - chochLevels
+        - swingHighs
+        - swingLows
+
+    ZoneCalculationResult:
+      type: object
+      properties:
+        symbol:
+          type: string
+        timeframe:
+          type: string
+        zones:
+          type: array
+          items:
+            $ref: "#/components/schemas/Zone"
+        marketStructure:
+          $ref: "#/components/schemas/MarketStructureInfo"
+        volumeProfile:
+          $ref: "#/components/schemas/VolumeProfile"
+        currentSession:
+          $ref: "#/components/schemas/SessionInfo"
+        killZones:
+          type: array
+          items:
+            $ref: "#/components/schemas/KillZoneInfo"
+        analysisTime:
+          type: number
+        candleCount:
+          type: number
+      required:
+        - symbol
+        - timeframe
+        - zones
+        - marketStructure
+        - volumeProfile
+        - currentSession
+        - killZones
+        - analysisTime
+        - candleCount
+
+    SessionsResult:
+      type: object
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SessionInfo"
+        killZones:
+          type: array
+          items:
+            $ref: "#/components/schemas/KillZoneInfo"
+        currentUtcHour:
+          type: number
+      required:
+        - sessions
+        - killZones
+        - currentUtcHour
