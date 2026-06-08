@@ -717,17 +717,35 @@ export class ZoneEngine {
     ETHUSD: 3520.0,
   };
 
-  static generateDemoCandles(symbol: string = "EURUSD", count: number = 150, overrideBasePrice?: number): Candle[] {
+  private static readonly TIMEFRAME_INTERVAL_MS: Record<string, number> = {
+    M1:  1 * 60 * 1000,
+    M5:  5 * 60 * 1000,
+    M15: 15 * 60 * 1000,
+    H1:  60 * 60 * 1000,
+    H4:  4 * 60 * 60 * 1000,
+    D1:  24 * 60 * 60 * 1000,
+  };
+
+  static generateDemoCandles(
+    symbol: string = "EURUSD",
+    count: number = 150,
+    overrideBasePrice?: number,
+    timeframe: Timeframe = "H4"
+  ): Candle[] {
     const candles: Candle[] = [];
     const basePrice =
       overrideBasePrice ??
       this.SYMBOL_BASE_PRICES[symbol.toUpperCase()] ??
       (symbol.includes("JPY") ? 140.0 : symbol.includes("BTC") ? 67000 : symbol.includes("XAU") ? 2348 : 1.0850);
 
-    const volatility = basePrice * 0.002;
+    const intervalMs = this.TIMEFRAME_INTERVAL_MS[timeframe] ?? 4 * 60 * 60 * 1000;
+
+    // Scale volatility per candle to match the timeframe (M15 has smaller per-candle moves than H4)
+    const tfScaleFactor = Math.sqrt(intervalMs / (4 * 60 * 60 * 1000));
+    const volatility = basePrice * 0.002 * tfScaleFactor;
 
     let price = basePrice;
-    let timestamp = Date.now() - count * 4 * 60 * 60 * 1000;
+    let timestamp = Date.now() - count * intervalMs;
     let trend = 0;
 
     for (let i = 0; i < count; i++) {
@@ -751,7 +769,7 @@ export class ZoneEngine {
       });
 
       price = close;
-      timestamp += 4 * 60 * 60 * 1000;
+      timestamp += intervalMs;
     }
 
     return candles;

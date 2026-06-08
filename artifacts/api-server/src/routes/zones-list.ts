@@ -4,8 +4,18 @@ import ZoneEngine, { type Timeframe } from "../services/zone-engine";
 const router = Router();
 
 const PAIRS = ["EURUSD", "GBPUSD", "USDJPY", "USDCAD", "USDCHF", "AUDUSD", "NZDUSD"];
-const TIMEFRAMES: Timeframe[] = ["D1", "H4"];
-const CACHE_TTL_MS = 120_000;
+
+// M15 = primary trading TF; D1 = HTF context
+const TIMEFRAMES: Timeframe[] = ["M15", "D1"];
+
+// Candle counts per timeframe: M15×500 ≈ 5 days, D1×200 ≈ 200 days
+const TF_CANDLE_COUNT: Record<string, number> = {
+  M15: 500,
+  H4:  150,
+  D1:  200,
+};
+
+const CACHE_TTL_MS = 60_000; // 1 min — M15 zones change faster
 
 interface ComputedZone {
   id: string;
@@ -28,9 +38,10 @@ let cachedZones: ComputedZone[] = [];
 let cacheComputedAt = 0;
 
 function analyzeOne(symbol: string, timeframe: Timeframe): ComputedZone[] {
-  const count = timeframe === "D1" ? 200 : 150;
-  const candles = ZoneEngine.generateDemoCandles(symbol, count);
+  const count = TF_CANDLE_COUNT[timeframe] ?? 150;
+  const candles = ZoneEngine.generateDemoCandles(symbol, count, undefined, timeframe);
   const { zones } = ZoneEngine.calculateZones(symbol, candles, timeframe);
+
   return zones
     .filter((z) => !z.mitigated)
     .map((z) => ({
@@ -58,15 +69,15 @@ function refreshCache(): void {
       try {
         results.push(...analyzeOne(symbol, tf));
       } catch {
-        // skip failed pair/timeframe combos
+        // skip on error
       }
     }
   }
-  cachedZones = results.sort((a, b) => b.probability - a.probability).slice(0, 30);
+  cachedZones = results.sort((a, b) => b.probability - a.probability).slice(0, 40);
   cacheComputedAt = Date.now();
 }
 
-// Warm up cache asynchronously after server startup, then refresh every 2 minutes
+// Warm cache right after server startup, then refresh every minute
 setImmediate(() => {
   refreshCache();
   setInterval(refreshCache, CACHE_TTL_MS);
@@ -74,10 +85,8 @@ setImmediate(() => {
 
 router.get("/", (_req, res) => {
   if (cachedZones.length === 0) {
-    // Cache not ready yet — serve fast fallback of one pair
     try {
-      const zones = analyzeOne("EURUSD", "H4");
-      res.json(zones.slice(0, 8));
+      res.json(analyzeOne("EURUSD", "M15").slice(0, 8));
     } catch {
       res.json([]);
     }
