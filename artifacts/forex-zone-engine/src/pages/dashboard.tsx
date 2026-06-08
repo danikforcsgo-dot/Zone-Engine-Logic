@@ -28,7 +28,7 @@ const sessionDotColor: Record<string, string> = {
 };
 
 export default function Dashboard() {
-  const { data: pairs = [] } = useGetPairs();
+  const { data: pairs = [] } = useGetPairs({ query: { refetchInterval: 5000 } });
   const { data: zones = [] } = useGetZones();
   const { data: signals = [] } = useGetSignals();
   const { data: sessionsData } = useGetSessions();
