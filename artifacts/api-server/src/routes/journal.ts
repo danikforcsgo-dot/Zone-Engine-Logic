@@ -2,15 +2,64 @@ import { Router } from "express";
 
 const router = Router();
 
+// Historical M15 journal entries at current price levels (EURUSD ~1.15, GBPUSD ~1.33, USDJPY ~160)
 let entries = [
-  { id: "j1", symbol: "EURUSD", direction: "Sell" as const, session: "London", outcome: "WIN" as const, entry: 1.08950, exit: 1.08200, rrActual: 1.80, rrPlanned: 2.50, pips: 75, notes: "Clean break of structure. Zone held perfectly. London kill zone entry.", tags: ["zone-entry", "kill-zone", "H4"], createdAt: "2024-01-15T10:30:00Z" },
-  { id: "j2", symbol: "GBPUSD", direction: "Buy" as const, session: "London", outcome: "WIN" as const, entry: 1.26400, exit: 1.27200, rrActual: 2.00, rrPlanned: 2.00, pips: 80, notes: "H4 demand zone with D1 confluence. Took TP1 at 1.2720.", tags: ["demand-zone", "HTF-confluence"], createdAt: "2024-01-14T09:15:00Z" },
-  { id: "j3", symbol: "USDJPY", direction: "Buy" as const, session: "Tokyo", outcome: "LOSS" as const, entry: 149.500, exit: 149.300, rrActual: -1.00, rrPlanned: 2.30, pips: -20, notes: "Zone broke with strong momentum. Stopped out. Need better filter.", tags: ["stop-loss", "tokyo"], createdAt: "2024-01-13T02:20:00Z" },
-  { id: "j4", symbol: "AUDUSD", direction: "Sell" as const, session: "Sydney", outcome: "WIN" as const, entry: 0.66500, exit: 0.65900, rrActual: 2.63, rrPlanned: 2.60, pips: 60, notes: "Supply zone rejection. Clean 60-pip move to TP.", tags: ["supply-zone", "sydney"], createdAt: "2024-01-12T22:45:00Z" },
-  { id: "j5", symbol: "USDCAD", direction: "Sell" as const, session: "New York", outcome: "WIN" as const, entry: 1.37200, exit: 1.36500, rrActual: 2.00, rrPlanned: 2.20, pips: 70, notes: "Strong reaction from supply zone. NY session push.", tags: ["supply-zone", "new-york"], createdAt: "2024-01-11T14:00:00Z" },
-  { id: "j6", symbol: "GBPUSD", direction: "Sell" as const, session: "London", outcome: "LOSS" as const, entry: 1.27900, exit: 1.28200, rrActual: -1.00, rrPlanned: 2.50, pips: -30, notes: "False breakout. Zone failed due to strong news event.", tags: ["stop-loss", "london", "news"], createdAt: "2024-01-10T08:30:00Z" },
-  { id: "j7", symbol: "EURUSD", direction: "Buy" as const, session: "London", outcome: "WIN" as const, entry: 1.07600, exit: 1.08100, rrActual: 2.50, rrPlanned: 2.40, pips: 50, notes: "Demand zone held, strong momentum up.", tags: ["demand-zone", "london"], createdAt: "2024-01-09T10:15:00Z" },
-  { id: "j8", symbol: "NZDUSD", direction: "Buy" as const, session: "Sydney", outcome: "WIN" as const, entry: 0.60250, exit: 0.60750, rrActual: 2.00, rrPlanned: 2.00, pips: 50, notes: "Clean demand zone. Sydney session continuation.", tags: ["demand-zone", "sydney"], createdAt: "2024-01-08T21:30:00Z" },
+  {
+    id: "j1", symbol: "EURUSD", direction: "Sell" as const, session: "London",
+    outcome: "WIN" as const, entry: 1.15420, exit: 1.14680, rrActual: 2.31, rrPlanned: 2.50, pips: 74,
+    notes: "M15 supply zone rejection at 1.1540. Clean BOS on M15. London kill zone entry. Held for 3 candles before momentum.",
+    tags: ["M15", "supply-zone", "bos", "kill-zone", "london"],
+    createdAt: "2026-06-06T09:30:00Z",
+  },
+  {
+    id: "j2", symbol: "GBPUSD", direction: "Buy" as const, session: "London",
+    outcome: "WIN" as const, entry: 1.32850, exit: 1.33650, rrActual: 2.00, rrPlanned: 2.00, pips: 80,
+    notes: "M15 demand zone with D1 bullish confluence. FVG filled cleanly. Took TP at 1.3365.",
+    tags: ["M15", "demand-zone", "fvg", "htf-confluence"],
+    createdAt: "2026-06-05T08:45:00Z",
+  },
+  {
+    id: "j3", symbol: "USDJPY", direction: "Buy" as const, session: "Tokyo",
+    outcome: "LOSS" as const, entry: 160.150, exit: 159.820, rrActual: -1.00, rrPlanned: 2.30, pips: -33,
+    notes: "M15 demand zone broken with strong Tokyo momentum. Need to wait for HTF confirmation before M15 entries.",
+    tags: ["M15", "stop-loss", "tokyo", "lesson"],
+    createdAt: "2026-06-04T02:15:00Z",
+  },
+  {
+    id: "j4", symbol: "AUDUSD", direction: "Sell" as const, session: "Sydney",
+    outcome: "WIN" as const, entry: 0.70850, exit: 0.70230, rrActual: 2.58, rrPlanned: 2.60, pips: 62,
+    notes: "M15 supply zone at 0.7085. Sydney session continuation sell. Breaker block confirmed the zone.",
+    tags: ["M15", "supply-zone", "breaker-block", "sydney"],
+    createdAt: "2026-06-03T22:30:00Z",
+  },
+  {
+    id: "j5", symbol: "USDCAD", direction: "Sell" as const, session: "New York",
+    outcome: "WIN" as const, entry: 1.39800, exit: 1.39100, rrActual: 2.00, rrPlanned: 2.20, pips: 70,
+    notes: "M15 supply zone with POC at 1.3980. NY open kill zone. Strong rejection, moved 70 pips to TP.",
+    tags: ["M15", "supply-zone", "poc", "new-york"],
+    createdAt: "2026-06-02T14:00:00Z",
+  },
+  {
+    id: "j6", symbol: "GBPUSD", direction: "Sell" as const, session: "London",
+    outcome: "LOSS" as const, entry: 1.33950, exit: 1.34280, rrActual: -1.00, rrPlanned: 2.50, pips: -33,
+    notes: "M15 supply zone failed — news event blew through. Always check economic calendar before M15 entries.",
+    tags: ["M15", "stop-loss", "london", "news"],
+    createdAt: "2026-06-01T09:00:00Z",
+  },
+  {
+    id: "j7", symbol: "EURUSD", direction: "Buy" as const, session: "London",
+    outcome: "WIN" as const, entry: 1.14750, exit: 1.15550, rrActual: 2.29, rrPlanned: 2.40, pips: 80,
+    notes: "M15 demand zone, bullish BOS confirmed. CHOCH on M15 aligned with H4 demand. Held full TP.",
+    tags: ["M15", "demand-zone", "bos", "choch"],
+    createdAt: "2026-05-31T10:00:00Z",
+  },
+  {
+    id: "j8", symbol: "NZDUSD", direction: "Buy" as const, session: "Sydney",
+    outcome: "WIN" as const, entry: 0.57800, exit: 0.58300, rrActual: 2.00, rrPlanned: 2.00, pips: 50,
+    notes: "M15 demand zone. Liquidity sweep below equal lows, then BOS. Clean Sydney continuation.",
+    tags: ["M15", "demand-zone", "liquidity-sweep", "sydney"],
+    createdAt: "2026-05-30T21:30:00Z",
+  },
 ];
 
 function computeStats() {
@@ -19,7 +68,10 @@ function computeStats() {
   const trades = entries.length;
   const winRate = trades > 0 ? Math.round((wins / trades) * 100) : 0;
   const totalPips = entries.reduce((s, e) => s + e.pips, 0);
-  const avgRR = trades > 0 ? Math.round((entries.reduce((s, e) => s + Math.abs(e.rrActual), 0) / trades) * 100) / 100 : 0;
+  const avgRR =
+    trades > 0
+      ? Math.round((entries.reduce((s, e) => s + Math.abs(e.rrActual), 0) / trades) * 100) / 100
+      : 0;
 
   const sessionMap: Record<string, { wins: number; losses: number }> = {};
   for (const e of entries) {
@@ -31,12 +83,7 @@ function computeStats() {
   const sessionPerformance = ["London", "New York", "Tokyo", "Sydney"].map(session => {
     const data = sessionMap[session] ?? { wins: 0, losses: 0 };
     const total = data.wins + data.losses;
-    return {
-      session,
-      winRate: total > 0 ? Math.round((data.wins / total) * 100) : 0,
-      wins: data.wins,
-      losses: data.losses,
-    };
+    return { session, winRate: total > 0 ? Math.round((data.wins / total) * 100) : 0, wins: data.wins, losses: data.losses };
   });
 
   return { stats: { winRate, trades, wins, losses, totalPips, avgRR }, sessionPerformance };

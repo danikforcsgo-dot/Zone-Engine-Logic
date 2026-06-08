@@ -1,18 +1,60 @@
 import { Router } from "express";
+import { getPriceEntry } from "../services/price-feed";
 
 const router = Router();
 
+// Signals based on M15 zone setups at current market price levels
 let signals = [
-  { id: "s1", symbol: "GBPUSD", direction: "BUY" as const, status: "Active" as const, session: "London", entry: 1.25200, stopLoss: 1.24880, takeProfit1: 1.26200, confidence: 94, rr: 3.0, description: "Demand zone on D1 | Strength: 93 | HTF confluence | POC at 1.25050 | Trend: downtrend | Probability: 94%" },
-  { id: "s2", symbol: "GBPUSD", direction: "SELL" as const, status: "Active" as const, session: "London", entry: 1.27500, stopLoss: 1.27900, takeProfit1: 1.26700, confidence: 83, rr: 2.2, description: "Supply zone on H4 | Strength: 79 | HTF confluence | Probability: 83%" },
-  { id: "s3", symbol: "USDCAD", direction: "SELL" as const, status: "Active" as const, session: "New York", entry: 1.36950, stopLoss: 1.37300, takeProfit1: 1.36100, confidence: 86, rr: 2.4, description: "Supply zone on H4 | Strength: 83 | HTF confluence | Probability: 86%" },
-  { id: "s4", symbol: "EURUSD", direction: "SELL" as const, status: "Active" as const, session: "London", entry: 1.08950, stopLoss: 1.09350, takeProfit1: 1.08200, confidence: 87, rr: 2.5, description: "Supply zone on H4 | Strength: 82 | HTF confluence | POC at 1.09100 | Trend: downtrend | Probability: 87%" },
-  { id: "s5", symbol: "USDJPY", direction: "SELL" as const, status: "Active" as const, session: "Tokyo", entry: 150.200, stopLoss: 150.550, takeProfit1: 149.400, confidence: 85, rr: 2.3, description: "Supply zone on H4 | Strength: 88 | Trend: uptrend | Probability: 85%" },
-  { id: "s6", symbol: "AUDUSD", direction: "BUY" as const, status: "Active" as const, session: "Sydney", entry: 0.65450, stopLoss: 0.65180, takeProfit1: 0.66300, confidence: 82, rr: 2.6, description: "Demand zone on H4 | Strength: 80 | POC at 0.65580 | Probability: 82%" },
+  {
+    id: "s1", symbol: "EURUSD", direction: "SELL" as const, status: "Active" as const,
+    session: "London", timeframe: "M15",
+    entry: 1.15400, stopLoss: 1.15720, takeProfit1: 1.14600,
+    confidence: 88, rr: 2.5,
+    description: "M15 Supply zone | BOS confirmed on M15 | HTF D1 bearish | Kill Zone: London Open | Probability: 88%",
+  },
+  {
+    id: "s2", symbol: "GBPUSD", direction: "SELL" as const, status: "Active" as const,
+    session: "London", timeframe: "M15",
+    entry: 1.33800, stopLoss: 1.34150, takeProfit1: 1.32950,
+    confidence: 85, rr: 2.4,
+    description: "M15 Supply zone | HTF H4 confluence | Strength: 82 | CHOCH detected | Probability: 85%",
+  },
+  {
+    id: "s3", symbol: "USDJPY", direction: "BUY" as const, status: "Active" as const,
+    session: "Tokyo", timeframe: "M15",
+    entry: 160.050, stopLoss: 159.680, takeProfit1: 160.900,
+    confidence: 82, rr: 2.3,
+    description: "M15 Demand zone at 160.00 round level | Tokyo session | BOS bullish | Probability: 82%",
+  },
+  {
+    id: "s4", symbol: "USDCAD", direction: "SELL" as const, status: "Active" as const,
+    session: "New York", timeframe: "M15",
+    entry: 1.39750, stopLoss: 1.40100, takeProfit1: 1.38900,
+    confidence: 86, rr: 2.4,
+    description: "M15 Supply zone | HTF H4 bearish OB | NY Open Kill Zone | POC at 1.3980 | Probability: 86%",
+  },
+  {
+    id: "s5", symbol: "AUDUSD", direction: "BUY" as const, status: "Active" as const,
+    session: "Sydney", timeframe: "M15",
+    entry: 0.70150, stopLoss: 0.69840, takeProfit1: 0.70920,
+    confidence: 80, rr: 2.5,
+    description: "M15 Demand zone | Sydney session | Equal lows swept | FVG filled | Probability: 80%",
+  },
+  {
+    id: "s6", symbol: "EURUSD", direction: "BUY" as const, status: "Active" as const,
+    session: "London", timeframe: "M15",
+    entry: 1.14800, stopLoss: 1.14450, takeProfit1: 1.15600,
+    confidence: 83, rr: 2.3,
+    description: "M15 Demand zone | Bullish BOS | POC confluence | Breaker block support | Probability: 83%",
+  },
 ];
 
 router.get("/", (_req, res) => {
-  res.json(signals);
+  const result = signals.map(s => ({
+    ...s,
+    currentPrice: getPriceEntry(s.symbol).price,
+  }));
+  res.json(result);
 });
 
 router.patch("/:id/cancel", (req, res) => {
@@ -21,8 +63,8 @@ router.patch("/:id/cancel", (req, res) => {
     res.status(404).json({ error: "Signal not found" });
     return;
   }
-  signal.status = "Cancelled";
-  res.json(signal);
+  (signal as any).status = "Cancelled";
+  res.json({ ...signal, currentPrice: getPriceEntry(signal.symbol).price });
 });
 
 export default router;
